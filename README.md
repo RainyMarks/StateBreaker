@@ -1,105 +1,107 @@
 # StateBreaker v0.2
 
-StateBreaker 是一个面向授权安全测试的黑盒竞态条件发现工具。用户只需要提供一次“正常业务流程”的流量记录，工具会学习请求依赖和正常状态变化，再执行受控并发实验；只有真实 trial 证据支持时，才输出 finding、PoC、JSON 和 HTML 报告。
+StateBreaker is a black-box race-condition discovery tool for authorized security testing. You provide a single recording of a normal business workflow; the tool learns request dependencies and normal state changes, then runs controlled concurrency experiments. Findings, PoCs, JSON bundles, and HTML reports are emitted only when real trial evidence supports them.
 
-适合给老师汇报的一句话：
+One-line summary for status updates:
 
 ```text
-录一次正常操作 -> 自动学习依赖和基线 -> 对高风险动作做可控并发实验 -> 用真实证据生成报告
+record one normal flow -> learn dependencies and baselines automatically
+-> run controlled concurrency experiments on high-risk actions
+-> generate reports from real evidence
 ```
 
-## 先用一键检测
+## One-Command Detection
 
-默认最简入口是：
+The simplest default entry point is:
 
 ```bash
 statebreaker run
 ```
 
-它会自动串起项目创建或选择、正常流量录制或导入、discovery 预览、完整扫描和报告生成。默认推荐代理录制：
+It wires together project create/select, normal-flow capture or import, discovery preview, full scan, and report generation. Proxy capture is the recommended default:
 
 ```bash
 statebreaker run --project my-target --proxy-capture
 ```
 
-如果希望每个关键阶段都手动确认，可以使用交互向导：
+If you want to confirm each critical stage manually, use the interactive wizard:
 
 ```bash
 statebreaker wizard --project my-target --proxy-capture
 ```
 
-## 用户需要做什么
+## What You Need to Do
 
-1. 确认目标是授权测试环境，不要对生产系统或无授权系统运行并发实验。
-2. 准备测试账号、目标 `base_url`，必要时准备 reset endpoint，让每轮实验能回到干净状态。
-3. 运行一键检测；首次创建项目时按提示填写项目名和 `Base URL`。
-4. 通过代理或 HAR/Postman 提供一段“正常操作”流量，例如登录后完成一次兑换、下单、领取、扣款等标准流程。
-5. 查看 discovery 预览；`run` 会默认继续自动扫描，若想逐步确认请改用 `wizard`。
-6. 扫描结束后查看 findings 和报告文件。
+1. Confirm the target is an authorized test environment. Do not run concurrency experiments against production or unauthorized systems.
+2. Prepare test accounts, the target `base_url`, and a reset endpoint when needed so each experiment round can return to a clean state.
+3. Run one-command detection; on first project creation, follow the prompts for project name and `Base URL`.
+4. Provide one normal-operation trace via proxy or HAR/Postman, for example login then complete a redeem, order, claim, or debit flow once.
+5. Review the discovery preview; `run` continues into automatic scanning by default. Use `wizard` if you want step-by-step confirmation.
+6. After the scan finishes, inspect findings and report files.
 
-## 语言设置 / Language
+## Language Settings
 
-CLI 面向新手的帮助和关键提示支持轻量双语输出，不会翻译 JSON 字段、artifact schema 或报告 bundle 中的机器可解析键名。
+CLI help and critical prompts support lightweight bilingual output. JSON field names, artifact schemas, and machine-parseable keys inside report bundles are not translated.
 
 ```bash
-# 默认：英文锚点 + 中文解释
+# Default: English anchors + Chinese explanations
 set STATEBREAKER_LANG=bilingual
 
-# 只看中文
+# Chinese only
 set STATEBREAKER_LANG=zh-CN
 
-# 只看英文
+# English only
 set STATEBREAKER_LANG=en
 ```
 
-非法值会回退到 `bilingual`。在 Windows PowerShell 中可以使用 `$env:STATEBREAKER_LANG="zh-CN"` 临时设置当前终端。
+Invalid values fall back to `bilingual`. In Windows PowerShell you can set the current terminal with `$env:STATEBREAKER_LANG="zh-CN"`.
 
-## 代理录制步骤
+## Proxy Capture Steps
 
-默认推荐代理录制，不需要手动导出 HAR：
+Proxy capture is the recommended default; you do not need to export a HAR by hand:
 
 ```bash
 statebreaker run --project my-target --proxy-capture
 ```
 
-按终端提示操作：
+Follow the terminal prompts:
 
-1. 工具启动本地 HTTP 正向代理，默认地址是 `127.0.0.1:8088`。
-2. 把浏览器或客户端代理设置为这个地址。
-3. 在目标系统里只做一遍正常流程，不要夹杂无关操作。
-4. 回到终端按 Enter 停止录制，流量会保存为 capture。
-5. 程序继续完成 discovery、扫描和报告生成；若使用 `wizard`，会在扫描前让你确认。
+1. The tool starts a local HTTP forward proxy, defaulting to `127.0.0.1:8088`.
+2. Point the browser or client proxy at that address.
+3. Perform the normal flow once on the target system. Avoid unrelated actions.
+4. Return to the terminal and press Enter to stop recording; traffic is saved as a capture.
+5. The program continues with discovery, scanning, and report generation. With `wizard`, you confirm before scanning.
 
-如果已经有 HAR 或 Postman collection，也可以直接导入：
+If you already have a HAR or Postman collection, import it directly:
 
 ```bash
 statebreaker run --project my-target --capture-file normal.har
 ```
 
-## 安全边界
+## Safety Boundary
 
-- 只在授权测试环境使用。并发实验会真实发送请求，可能改变测试账号的数据状态。
-- 代理没有认证，默认只允许监听 loopback 地址。不要把它暴露到不受信网络。
-- 如果确实要让代理绑定非 loopback 地址，底层高级命令要求显式使用 `--unsafe-public-proxy`，且只应短时用于受信网络。
-- 当前代理录制 HTTP 明文流量；HTTPS CONNECT 会盲转发（方便浏览器加载 CDN），但不解密、不入库。要分析 HTTPS 请导入 HAR/Postman。
-- `CONFIRMED` finding 不能只靠 HTTP 200 判断，必须能追溯到真实 `ExecutionTrial` 证据。
-- 报告和 CLI 展示会做展示层脱敏；存储的证据不应被报告流程反向改写。
+- Use only on authorized test environments. Concurrency experiments send real requests and may change test-account state.
+- The proxy has no authentication and by default listens only on loopback. Do not expose it to untrusted networks.
+- Binding the proxy to a non-loopback address requires the advanced flag `--unsafe-public-proxy`, and should be short-lived on trusted networks only.
+- Proxy capture records cleartext HTTP. HTTPS CONNECT is forwarded blindly (so browsers can load CDNs) but is not decrypted or stored. To analyze HTTPS, import HAR/Postman.
+- A `CONFIRMED` finding must not rest on HTTP 200 alone; it must trace to real `ExecutionTrial` evidence.
+- Reports and CLI output apply presentation-layer redaction; stored evidence must not be rewritten by the reporting path.
 
-## 报告输出
+## Report Output
 
-扫描确认问题后，报告会写入：
+After a problem is confirmed, reports are written to:
 
 ```text
 .statebreaker/projects/<project>/reports/
 ```
 
-常见输出包括：
+Common outputs include:
 
-- `<finding-id>.report.json`：证据 JSON bundle。
-- `<finding-id>.html`：适合打开查看的 HTML report。
-- `<finding-id>-poc.py`：如果有可复现攻击 trial，会生成可执行 PoC。
+- `<finding-id>.report.json`: evidence JSON bundle.
+- `<finding-id>.html`: HTML report for browser viewing.
+- `<finding-id>-poc.py`: executable PoC when a reproducible attack trial exists.
 
-需要重新生成或查看某个 finding 时：
+To regenerate or inspect a finding:
 
 ```bash
 statebreaker findings list --project my-target
@@ -107,9 +109,9 @@ statebreaker report FINDING-ID --project my-target
 statebreaker reproduce FINDING-ID --project my-target
 ```
 
-## 高级模式
+## Advanced Mode
 
-需要精确控制单个阶段时，再使用分阶段命令：
+Use staged commands when you need precise control over a single phase:
 
 ```bash
 statebreaker project init my-target
@@ -123,70 +125,70 @@ statebreaker report FINDING-ID --project my-target
 statebreaker reproduce FINDING-ID --project my-target
 ```
 
-命令含义：
+Command meanings:
 
-- `discover` 只分析正常流，不发起并发攻击实验。
-- `scan` 跑自动扫描，包括 baseline、候选、计划、真实 trial、verdict 和 findings；报告需要再运行 `report`，或直接用 `run`/`wizard` 自动生成。
-- `capture proxy` 单独启动本地 HTTP 代理录制，适合拆开调试 capture。
-- `report` 根据已存 finding 生成 PoC、JSON 和 HTML。
-- `reproduce` 打印对应 finding 的可执行 PoC。
+- `discover` analyzes the normal flow only; it does not launch concurrency attack experiments.
+- `scan` runs the automatic pipeline: baseline, candidates, plans, real trials, verdicts, and findings. Reports still require `report`, or use `run`/`wizard` to generate them automatically.
+- `capture proxy` starts local HTTP proxy recording alone, useful when debugging capture in isolation.
+- `report` builds PoC, JSON, and HTML from a stored finding.
+- `reproduce` prints the executable PoC for a finding.
 
-## 新手阅读顺序
+## Reading Order for Newcomers
 
-1. 先读本文，直接按一键检测跑通一次。
-2. 再读 `docs/architecture.md`，理解一次扫描经过哪些模块。
-3. 读 `docs/blackbox-boundaries.md`，理解 StateBreaker 能看见什么、不能看见什么。
-4. 读 `docs/advanced-labs.md`，了解 20 个高级本地靶场和默认代表扫描样本。
-5. 遇到术语时查 `docs/concepts.md`。
-6. 如果要做课堂汇报，读 `docs/presentation-report.md`。
-7. 如果关注可发表性与冲顶路线，读 `docs/paper-research.md`。
-8. 如果要改代码，读 `docs/developer-guide.md`，按功能类型找到入口。
-9. 每次改完运行 `python check.py`，它会依次跑 ruff、mypy strict 和 pytest。
+1. Start here and complete one full one-command detection run.
+2. Read `docs/architecture.md` to see which modules a scan passes through.
+3. Read `docs/blackbox-boundaries.md` for what StateBreaker can and cannot observe.
+4. Read `docs/advanced-labs.md` for the 20 advanced local labs and the default representative scan sample.
+5. Use `docs/concepts.md` when you hit terminology.
+6. For classroom presentation material, read `docs/presentation-report.md`.
+7. For publishability and research roadmap notes, read `docs/paper-research.md`.
+8. To change code, read `docs/developer-guide.md` and find the entry point by feature type.
+9. After every change, run `python check.py`; it runs ruff, mypy strict, and pytest in order.
 
-## 输入和输出
+## Inputs and Outputs
 
-输入：
+Inputs:
 
-- 一段正常流程的流量记录，例如 HAR、Postman collection，或测试里构造出的 `CapturedTrace`。
-- `project.yaml`，包括目标 `base_url`、允许访问的 host、测试账号、reset 策略、执行预算等。
-- 可选 reset endpoint，用来让每轮实验回到干净状态。
+- One normal-flow traffic recording, such as HAR, Postman collection, or a constructed `CapturedTrace` in tests.
+- `project.yaml`, including target `base_url`, allowed hosts, test accounts, reset strategy, and execution budget.
+- Optional reset endpoint so each experiment round returns to a clean state.
 
-输出：
+Outputs:
 
-- `.statebreaker/projects/<project>/graphs/`：推断出的 workflow graph。
-- `.statebreaker/projects/<project>/baselines/`：正常行为和 learned invariants。
-- `.statebreaker/projects/<project>/plans/`：自动生成的 attack plans。
-- `.statebreaker/projects/<project>/trials/`：真实执行过的 control/attack trials。
-- `.statebreaker/projects/<project>/findings/`：最终 verdict 和证据引用。
-- `.statebreaker/projects/<project>/reports/`：PoC、JSON bundle、HTML report。
+- `.statebreaker/projects/<project>/graphs/`: inferred workflow graph.
+- `.statebreaker/projects/<project>/baselines/`: normal behavior and learned invariants.
+- `.statebreaker/projects/<project>/plans/`: automatically generated attack plans.
+- `.statebreaker/projects/<project>/trials/`: real control/attack trials that were executed.
+- `.statebreaker/projects/<project>/findings/`: final verdicts and evidence references.
+- `.statebreaker/projects/<project>/reports/`: PoC, JSON bundle, HTML report.
 
-## 开发和质量门
+## Development and Quality Gate
 
 ```bash
 python check.py
 ```
 
-这个命令必须通过：
+This command must pass:
 
 - `ruff check src tests`
 - `mypy --strict`
 - `pytest tests -q`
 
-当前核心约束：
+Core constraints:
 
-- `src/statebreaker/` 必须保持业务无关，不出现目标业务词。
-- 每个 `CONFIRMED` finding 必须能追溯到真实 `ExecutionTrial`。
-- learned invariants 和 baselines 必须保留 supporting trial ids。
-- 不要在自动发现流程成熟前引入 Web UI。
+- `src/statebreaker/` must stay business-agnostic; target business terms are not allowed.
+- Every `CONFIRMED` finding must trace to a real `ExecutionTrial`.
+- Learned invariants and baselines must retain supporting trial ids.
+- Do not introduce a Web UI before the auto-discovery loop is solid.
 
-## 目录速览
+## Directory Overview
 
-- `src/statebreaker/models/`：严格的 Pydantic 契约，所有 artifact 都基于这里。
-- `src/statebreaker/intelligence/`：从正常流中推断变量、模板、workflow graph 和 probes。
-- `src/statebreaker/baseline/`：学习正常行为、状态变化和 invariants。
-- `src/statebreaker/discovery/` + `planning/`：从 learned behavior 生成候选和 attack plans。
-- `src/statebreaker/execution/`：reset、sessions、request rendering 和 scheduler backends。
-- `src/statebreaker/oracle/`：对比 control/attack trial，输出 verdict。
-- `src/statebreaker/orchestration/`：把上面阶段串成 `discover` 和 `scan`。
-- `labs/`：带业务名的脆弱教学靶场；核心包里不能出现这些业务名。
-- `tests/`：当前最重要的行为说明书。
+- `src/statebreaker/models/`: strict Pydantic contracts; all artifacts are based here.
+- `src/statebreaker/intelligence/`: recover variables, templates, workflow graphs, and probes from the normal flow.
+- `src/statebreaker/baseline/`: learn normal behavior, state changes, and invariants.
+- `src/statebreaker/discovery/` + `planning/`: generate candidates and attack plans from learned behavior.
+- `src/statebreaker/execution/`: reset, sessions, request rendering, and scheduler backends.
+- `src/statebreaker/oracle/`: compare control/attack trials and emit verdicts.
+- `src/statebreaker/orchestration/`: wire the stages into `discover` and `scan`.
+- `labs/`: vulnerable teaching targets that may use business names; those names must not appear in the core package.
+- `tests/`: the primary behavioral specification of the system.
